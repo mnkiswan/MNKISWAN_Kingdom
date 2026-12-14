@@ -1,0 +1,272 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using Unity.BossRoom.ConnectionManagement;
+using static Kingdom.Hero;
+using static Kingdom.Ink;
+
+namespace Kingdom
+{
+    public sealed partial class Court : MonoBehaviour
+    {
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void Install()
+        {
+            SceneManager.sceneLoaded -= Loaded;
+            SceneManager.sceneLoaded += Loaded;
+        }
+        static void Loaded(Scene scene, LoadSceneMode mode)
+        {
+            if (scene.name != "MonkeyKingdom") return;
+            var go = new GameObject("Court");
+            SceneManager.MoveGameObjectToScene(go, scene);
+            go.AddComponent<Court>();
+        }
+
+        readonly Defense simulation = new();
+        readonly List<Figure> units = new();
+        Hero local;
+        Figure mnki, swan;
+        Camera eye;
+        AudioSource music;
+        Transform circle;
+        float yaw, clock, send, paired, lastLog;
+        int queued, phase = -1;
+        bool menu, demo, logged;
+        Vector3 aim;
+        bool Both => King && Swan && King.Ready.Value && Swan.Ready.Value;
+        void Start()
+        {
+            foreach (var c in FindObjectsByType<Camera>()) c.enabled = false;
+            foreach (var a in FindObjectsByType<AudioListener>()) a.enabled = false;
+            eye = Grove.Build();
+            eye.transform.position = new Vector3(0, 5, -14);
+            eye.transform.LookAt(Vector3.up);
+            music = gameObject.AddComponent<AudioSource>(); music.volume = .34f;
+            mnki = new Figure("MNKI", new Vector3(-2, 0, -5), 0);
+            swan = new Figure("SWAN", new Vector3(2, 2.4f, -5), 1);
+            circle = Grove.Node("Ability", transform, Vector3.zero);
+            Grove.Ring(circle, 1, Mint, .045f); circle.gameObject.SetActive(false);
+            for (int i = 0; i < 5; i++)
+            {
+                var villager = new Figure("Villager", new Vector3((i - 2) * 1.06f, 0, -8.5f), 4);
+                villager.Root.Rotate(0, (2 - i) * 13, 0);
+            }
+            demo = Title.Flag("-kingDemo"); if (demo) StartCoroutine(Record());
+            Debug.Log("KINGDOM court rendered locally");
+            if (demo && Title.Flag("-kingOnline") && Title.Flag("-kingHost"))
+                InvokeRepeating(nameof(ShareTestCode), .5f, 1);
+        }
+
+        void ShareTestCode()
+        {
+            if (string.IsNullOrEmpty(Title.Invite)) return;
+            System.IO.File.WriteAllText(System.IO.Path.Combine(Application.dataPath, "..", "Session.tmp"), Title.Invite.Split(' ')[^1]);
+            CancelInvoke(nameof(ShareTestCode));
+        }
+        void Update()
+        {
+            clock += Time.deltaTime;
+            if (Input.GetKeyDown(KeyCode.Escape)) menu = !menu;
+            if (!local || !local.IsSpawned)
+            {
+                local = King && King.IsOwner ? King : Swan && Swan.IsOwner ? Swan : null;
+                if (!local) return;
+                aim = local.Position.Value;
+            }
+            if (!King) return;
+            if (King && Swan) paired += Time.deltaTime; else paired = 0;
+            if (!local.Ready.Value && (Input.GetKeyDown(KeyCode.Return) || demo && paired > 2.5f)) local.ReadyRpc();
+            if (phase != King.Phase.Value)
+            {
+                phase = King.Phase.Value;
+                Debug.Log($"KINGDOM phase={phase} role={local.name} objectives={King.Defeated.Value}");
+                if (phase == 3) ShowPetals();
+                if (phase == 1 || phase >= 3)
+                {
+                    music.Stop(); music.loop = phase == 1;
+                    music.clip = phase == 1 ? KingdomArt.Art.battle : phase == 3 ? KingdomArt.Art.win : null;
+                    if (music.clip) music.Play();
+                }
+            }
+            if (!Both || phase < 1 || phase >= 3) return;
+            if (!menu && Input.GetMouseButton(1)) yaw += Input.GetAxisRaw("Mouse X") * 3;
+            bool air = local.Flying;
+            Vector3 move = new Vector3(Axis(KeyCode.D, KeyCode.A), air ? Axis(KeyCode.Space, KeyCode.LeftControl) : 0, Axis(KeyCode.W, KeyCode.S));
+            move = Quaternion.Euler(0, yaw, 0) * move;
+            if (Input.GetKeyDown(KeyCode.LeftShift) || Input.GetKeyDown(KeyCode.Q)) queued |= 2;
+            if (!air && Input.GetKeyDown(KeyCode.E)) queued |= 4;
+            if (Input.GetMouseButton(0) || Input.GetKey(KeyCode.F)) queued |= 1;
+            if (demo) DemoInput(ref move);
+            if (Time.time >= send || (queued & 6) != 0)
+            {
+                if (!menu && (queued & 6) != 0) local.SkillRpc(queued);
+                local.SteerRpc(menu ? Vector3.zero : move, menu ? 0 : queued);
+                send = Time.time + .04f; queued = 0;
+            }
+            if (demo && clock > lastLog + 4)
+            {
+                lastLog = clock;
+                Debug.Log($"KINGDOM {phase} t={King.TimeInBattle.Value:F1} ground={King.Position.Value} air={Swan.Position.Value} enemies down={King.Defeated.Value} village={King.Village.Value} rally={King.Command.Value} actions={King.Action.Value}/{Swan.Action.Value}");
+            }
+        }
+        static int Axis(KeyCode pos, KeyCode neg) => (Input.GetKey(pos) ? 1 : 0) - (Input.GetKey(neg) ? 1 : 0);
+
+        void FixedUpdate()
+        {
+            if (King && King.IsServer) simulation.Tick(Time.fixedDeltaTime);
+        }
+
+        void Follow(Figure actor, Vector3 target, bool turn = true)
+        {
+            var t = actor.Root;
+            var offset = target - t.position;
+            t.position = Vector3.Lerp(t.position, target, 1 - Mathf.Exp(-18 * Time.deltaTime));
+            if (turn && Defense.Flat(offset).sqrMagnitude > .003f)
+                t.rotation = Quaternion.Slerp(t.rotation, Quaternion.LookRotation(Defense.Flat(offset)), Time.deltaTime * 12);
+            actor.Pose(Mathf.Clamp01(offset.magnitude * 3));
+        }
+
+        void Present(Hero h, Figure f)
+        {
+            f.Root.gameObject.SetActive(h && h.IsSpawned);
+            if (!h) return;
+            if (phase >= 3)
+            {
+                Follow(f, new Vector3(h.Flying ? 1.24f : -1.24f, h.Flying ? .65f : 0, 0), false);
+                f.Root.rotation = Quaternion.Euler(0, 180, 0);
+                return;
+            }
+            Follow(f, h.Position.Value);
+            if (h.Action.Value == f.action) return;
+            f.action = h.Action.Value; f.pulse = 1;
+            int kind = f.action % 10;
+            music.PlayOneShot(h.Flying ? KingdomArt.Art.heal : kind == 1 ? KingdomArt.Art.strike : KingdomArt.Art.dash, .75f);
+            if (h.Flying && kind == 2 || !h.Flying && kind == 1)
+            {
+                circle.gameObject.SetActive(true); circle.position = Defense.Flat(h.Position.Value) + Vector3.up * .1f;
+                circle.localScale = Vector3.one * (h.Flying ? 8 : 3.3f);
+                CancelInvoke(nameof(HideRing)); Invoke(nameof(HideRing), .35f);
+            }
+        }
+        void ShowPetals()
+        {
+            var burst = gameObject.AddComponent<ParticleSystem>();
+            burst.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = burst.main;
+            main.startSize = .105f;
+            main.startLifetime = 4;
+            main.startSpeed = .7f;
+            main.gravityModifier = .19f;
+            main.startColor = new ParticleSystem.MinMaxGradient(Grove.Tint(Gold), Grove.Tint(0xff7147));
+            var emission = burst.emission; emission.rateOverTime = 58;
+            var shape = burst.shape; shape.shapeType = ParticleSystemShapeType.Box; shape.scale = new Vector3(11, 1, 6);
+            shape.position = new Vector3(0, 5, 0);
+            var renderer = burst.GetComponent<ParticleSystemRenderer>();
+            renderer.sharedMaterial = KingdomArt.Art.paint;
+            burst.Play();
+        }
+        void HideRing() => circle.gameObject.SetActive(false);
+
+        void LateUpdate()
+        {
+            if (!eye || !local || !King) return;
+            Present(King, mnki); Present(Swan, swan);
+            for (int i = 0; i < King.Units.Count; i++)
+            {
+                var u = King.Units[i];
+                if (units.Count == i) units.Add(new Figure(i < 2 ? "Spirit" : "Raider", u.Point, i < 2 ? 2 : 3));
+                var f = units[i];
+                f.Root.gameObject.SetActive(u.HP > 0 && phase < 3);
+                if (u.HP <= 0) continue;
+                Follow(f, u.Point);
+                if (f.Mark) { f.Mark.gameObject.SetActive(u.Mark > 0); f.Mark.Rotate(0, 90 * Time.deltaTime, 0); }
+            }
+            bool air = local.Flying;
+            if (phase >= 3)
+            {
+                eye.transform.position = new Vector3(0, 2.3f, -7.45f);
+                eye.transform.LookAt(new Vector3(0, 1.4f, 0));
+            }
+            else
+            {
+                aim = Vector3.Lerp(aim, local.Position.Value, 1 - Mathf.Exp(-9 * Time.deltaTime));
+                var dir = Quaternion.Euler(0, yaw, 0) * Vector3.forward;
+                eye.transform.position = aim - dir * (air ? 10 : 9.4f) + Vector3.up * (air ? 8 : 5.5f);
+                eye.transform.LookAt(aim + dir * 2.6f + Vector3.up * (air ? -.6f : 1.95f));
+            }
+            if (!logged && Swan && paired > 1)
+            {
+                logged = true;
+                Debug.Log($"KINGDOM owner={local.OwnerClientId} listeners={FindObjectsByType<AudioListener>().Length} camera={eye.transform.position} MNKI={eye.WorldToViewportPoint(mnki.Root.position + Vector3.up)} SWAN={eye.WorldToViewportPoint(swan.Root.position + Vector3.up)}");
+            }
+        }
+        void Leave() => FindAnyObjectByType<ConnectionManager>().RequestShutdown();
+
+        void OnGUI()
+        {
+            Begin();
+            float mid = Width / 2;
+            if (menu || !local || !King)
+            {
+                Box(mid - 187, 263, 374, 200);
+                Text(mid - 160, 280, 320, menu ? "Party menu" : "Connecting...", 24, Gold, true, true);
+                if (menu && Button(mid - 155, 338, 310, "Resume", true)) menu = false;
+                if (Button(mid - 155, 398, 310, "Return to menu")) Leave();
+                return;
+            }
+            if (phase >= 3)
+            {
+                Box(mid - 332, 30, 664, 106);
+                Text(mid - 320, 38, 640, phase == 3 ? "Kingdom reclaimed" : "Village overrun", 34, Gold, true, true);
+                Text(mid - 320, 95, 640, phase == 3 ? "For the Kingdom We Lost. For the People We Love." : "Regroup and try again together.", 18, Ivory, false, true);
+                if (Button(mid - 148, 602, 296, "Return to menu", true)) Leave();
+                return;
+            }
+            bool air = local.Flying;
+            if (!Both || phase == 0)
+            {
+                Box(mid - 330, 22, 660, 86);
+                Text(mid - 320, 28, 640, "MNKISWAN   /   " + (Swan ? "Party assembled" : "Waiting for SWAN"), 23, Gold, true, true);
+                Text(mid - 320, 69, 640, string.IsNullOrEmpty(Title.Invite) ? "Preparing your session" : Title.Invite + "      •      ESC   Leave", 16, Ivory, false, true);
+                Box(mid - 395, 530, 790, 169);
+                Text(mid - 375, 540, 370, "MNKI    /    " + (King.Ready.Value ? "READY" : "GROUND"), 20, Gold, true);
+                Text(mid + 10, 540, 370, "SWAN    /    " + (Swan && Swan.Ready.Value ? "READY" : "AIR"), 20, Mint, true);
+                Text(mid - 375, 579, 370, "Fight up close and command spirits.", 17);
+                Text(mid + 10, 579, 370, "Mark threats and heal the defenders.", 17);
+                if (!local.Ready.Value)
+                {
+                    if (Button(mid - 172, 625, 344, air ? "Ready as SWAN" : "Ready as MNKI", true)) local.ReadyRpc();
+                }
+                else Text(mid - 300, 628, 600, "Ready  /  Waiting for your partner", 19, Mint, false, true);
+                return;
+            }
+            Box(20, 20, 226, 87);
+            Text(35, 27, 195, (air ? "SWAN" : "MNKI") + "   /   " + local.Health.Value, 22, Gold, true);
+            Box(35, 68, 194, 8, 0x426858); Box(35, 68, 1.94f * local.Health.Value, 8, Mint);
+            Text(35, 80, 200, "2 / 2   CONNECTED", 13);
+            Hero partner = air ? King : Swan;
+            Box(Width - 246, 20, 226, 87);
+            Text(Width - 231, 27, 195, (air ? "MNKI" : "SWAN") + "   /   " + partner.Health.Value, 22, Ivory, true);
+            Box(Width - 231, 68, 194, 8, 0x426858);
+            Box(Width - 231, 68, 1.94f * partner.Health.Value, 8, Mint);
+            Text(Width - 231, 80, 195, "PARTNER     /     " + Mathf.RoundToInt(Defense.Range(partner.Position.Value, local.Position.Value)) + " m", 13);
+            Box(mid - 218, 20, 436, 84);
+            Text(mid - 205, 28, 410, phase == 2 ? "Hold the lotus together" : "Defend the village", 22, Gold, true, true);
+            Text(mid - 205, 66, 410, phase == 2 ? $"Both inside the circle   •   {King.Progress.Value:P0}" : $"Village   {King.Village.Value}%     /     Raiders   {King.Defeated.Value} of 8", 17, Ivory, false, true);
+            for (int i = 2; i < Mathf.Min(units.Count, King.Units.Count); i++)
+            {
+                if (!units[i].Root.gameObject.activeSelf || King.Units[i].HP <= 0) continue;
+                var p = eye.WorldToViewportPoint(units[i].Root.position + Vector3.up * 2.13f);
+                if (p.z <= 0) continue;
+                float x = p.x * Width - 25, y = (1 - p.y) * 720;
+                if (y < 110 || y > 613) continue;
+                Box(x, y, 50, 6); Box(x, y, 50 * King.Units[i].HP / 60f, 6, King.Units[i].Mark > 0 ? Gold : 0xe45343);
+            }
+            Box(mid - 410, 619, 820, 83);
+            string cd = local.Cooldown.Value > .1f ? $"  {local.Cooldown.Value:F1}s" : "";
+            Text(mid - 400, 625, 800, air ? "F   Mark nearest     /     Q   Healing pulse" + cd + "     /     Space • Ctrl   Fly" : "F   Strike     /     Shift   Dodge" + cd + "     /     E   Spirits: " + (King.Command.Value == 0 ? "Guard" : "Follow"), 19, Gold, false, true);
+            Text(mid - 400, 660, 800, "WASD   Move      •      Right drag   Orbit      •      Marked enemies lose their shield      •      Esc   Menu", 15, Ivory, false, true);
+        }
+    }
+}

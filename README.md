@@ -1,3 +1,11 @@
+# MNKISWAN | The Monkey Kingdom
+
+**[Start here for the two-player game, controls, build instructions and technical audit](MNKISWAN.md)**
+
+The original Boss Room sample documentation follows for reference. Its eight-player instructions describe the upstream sample.
+
+---
+
 ![Banner](Documentation/Images/Banner.png)
 <br><br>
 

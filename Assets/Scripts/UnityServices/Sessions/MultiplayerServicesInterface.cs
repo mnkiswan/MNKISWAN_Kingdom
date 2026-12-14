@@ -12,7 +12,7 @@ namespace Unity.BossRoom.UnityServices.Sessions
     public class MultiplayerServicesInterface
     {
         const int k_MaxSessionsToShow = 16; // If more are necessary, consider retrieving paginated results or using filters.
-        const int k_MaxPlayers = 8;
+        const int k_MaxPlayers = 2;
 
         readonly List<FilterOption> m_FilterOptions;
         readonly List<SortOption> m_SortOptions;

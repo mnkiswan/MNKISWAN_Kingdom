@@ -77,6 +77,8 @@ namespace Unity.BossRoom.Tests.Runtime
         {
             var connectionManagerGO = new GameObject($"ConnectionManager - {name}");
             connectionManager = connectionManagerGO.AddComponent<ConnectionManager>();
+            // This transport fixture deliberately exercises two clients plus the host.
+            connectionManager.MaxConnectedPlayers = 3;
 
             networkManager.NetworkConfig.ConnectionApproval = true;
             networkManager.NetworkConfig.EnableSceneManagement = false;

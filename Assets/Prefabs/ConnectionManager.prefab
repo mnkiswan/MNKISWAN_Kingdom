@@ -46,6 +46,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   m_NetworkObjectsToSpawnWhenServerStarted:
   - {fileID: 7151198093957655792, guid: 3af96a32a84bcf74d9538fa7af973c97, type: 3}
-  MaxConnectedPlayers: 8
+  MaxConnectedPlayers: 2
   m_OfflineScene: MainMenu
   m_StartScene: CharSelect

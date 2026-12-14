@@ -1,0 +1,82 @@
+using Unity.Netcode;
+using UnityEngine;
+
+namespace Kingdom
+{
+    // Lives on the sample's persistent, connection-owned default player prefab.
+    public sealed class Hero : NetworkBehaviour
+    {
+        public static Hero King, Swan;
+        public bool Flying => OwnerClientId != Unity.Netcode.NetworkManager.ServerClientId;
+        public readonly NetworkVariable<bool> Ready = new();
+        public readonly NetworkVariable<Vector3> Position = new();
+        public readonly NetworkVariable<int> Health = new(100);
+        public readonly NetworkVariable<int> Action = new();
+        public readonly NetworkVariable<int> Phase = new(); // 0 ready, 1 defend, 2 reclaim, 3 won, 4 lost
+        public readonly NetworkVariable<int> Village = new(100);
+        public readonly NetworkVariable<int> Defeated = new();
+        public readonly NetworkVariable<float> Progress = new();
+        public readonly NetworkVariable<int> Command = new();
+        public readonly NetworkVariable<float> Cooldown = new();
+        public readonly NetworkVariable<float> TimeInBattle = new();
+        public NetworkList<Fighter> Units;
+        internal Vector3 Move;
+        internal int Buttons;
+        internal float LastInput, AttackAt, DodgeUntil, SkillAt;
+        internal Vector3 Dash;
+        internal int Pending;
+
+        void Awake() => Units = new NetworkList<Fighter>();
+        public override void OnNetworkSpawn()
+        {
+            if (Flying) Swan = this;
+            else King = this;
+            if (IsServer) Position.Value = Flying ? new Vector3(2, 2.4f, -5) : new Vector3(-2, 0, -5);
+            Debug.Log($"KINGDOM spawn id={OwnerClientId} local={IsOwner} swan={Flying}");
+        }
+
+        public override void OnNetworkDespawn()
+        {
+            if (King == this) King = null;
+            if (Swan == this) Swan = null;
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        public void ReadyRpc() => Ready.Value = true;
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner, Delivery = RpcDelivery.Unreliable)]
+        public void SteerRpc(Vector3 move, int buttons)
+        {
+            if (!float.IsFinite(move.sqrMagnitude)) return;
+            if (!Flying) move.y = 0;
+            Move = Vector3.ClampMagnitude(move, 1);
+            Buttons = buttons & 1;
+
+            LastInput = Time.time;
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        public void SkillRpc(int buttons)
+        {
+            Pending |= buttons & 6;
+            LastInput = Time.time;
+        }
+
+        internal void Animate(int kind) => Action.Value = (Action.Value / 10 + 1) * 10 + kind;
+    }
+
+    public struct Fighter : INetworkSerializable, System.IEquatable<Fighter>
+    {
+        public Vector3 Point;
+        public int HP;
+        public float Mark, Next;
+        public void NetworkSerialize<T>(BufferSerializer<T> s) where T : IReaderWriter
+        {
+            s.SerializeValue(ref Point);
+            s.SerializeValue(ref HP);
+            s.SerializeValue(ref Mark);
+            s.SerializeValue(ref Next);
+        }
+        public bool Equals(Fighter f) => Point.Equals(f.Point) && HP == f.HP && Mark == f.Mark && Next == f.Next;
+    }
+}

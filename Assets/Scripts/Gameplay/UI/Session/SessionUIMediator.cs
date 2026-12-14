@@ -42,7 +42,7 @@ namespace Unity.BossRoom.Gameplay.UI
         ISubscriber<ConnectStatus> m_ConnectStatusSubscriber;
 
         const string k_DefaultSessionName = "no-name";
-        const int k_MaxPlayers = 8;
+        const int k_MaxPlayers = 2;
 
         ISession m_Session;
 
@@ -69,10 +69,13 @@ namespace Unity.BossRoom.Gameplay.UI
             m_ConnectStatusSubscriber.Subscribe(OnConnectStatus);
         }
 
+        public bool ConnectionFailed { get; set; }
+
         void OnConnectStatus(ConnectStatus status)
         {
-            if (status is ConnectStatus.GenericDisconnect or ConnectStatus.StartClientFailed)
+            if (status is ConnectStatus.GenericDisconnect or ConnectStatus.StartClientFailed or ConnectStatus.ServerFull or ConnectStatus.LoggedInAgain or ConnectStatus.StartHostFailed)
             {
+                ConnectionFailed = true;
                 UnblockUIAfterLoadingIsComplete();
             }
         }
@@ -201,6 +204,7 @@ namespace Unity.BossRoom.Gameplay.UI
             }
             else
             {
+                ConnectionFailed = true;
                 m_ConnectionManager.RequestShutdown();
                 UnblockUIAfterLoadingIsComplete();
             }
@@ -208,6 +212,7 @@ namespace Unity.BossRoom.Gameplay.UI
 
         void OnJoinedSession(ISession remoteSession)
         {
+            Kingdom.Title.Invite = "SESSION CODE    " + remoteSession.Code;
             m_MultiplayerServicesFacade.SetRemoteSession(remoteSession);
 
             Debug.Log($"Joined session with ID: {m_LocalSession.SessionID}");

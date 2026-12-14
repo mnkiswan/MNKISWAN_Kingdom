@@ -98,6 +98,7 @@ namespace Unity.BossRoom.ApplicationLifecycle
 
         protected override void OnDestroy()
         {
+            Application.wantsToQuit -= OnWantToQuit;
             if (m_Subscriptions != null)
             {
                 m_Subscriptions.Dispose();
@@ -113,13 +114,15 @@ namespace Unity.BossRoom.ApplicationLifecycle
 
         /// <summary>
         ///     In builds, if we are in a Session and try to send a Leave request on application quit, it won't go through if we're quitting on the same frame.
-        ///     So, we need to delay just briefly to let the request happen (though we don't need to wait for the result).
+        ///     Allow bounded time for disconnection and any pending service request.
         /// </summary>
         private IEnumerator LeaveBeforeQuit()
         {
             // We want to quit anyways, so if anything happens while trying to leave the Session, log the exception then carry on
             try
             {
+                // Notify the connection state before the Relay transport is disposed.
+                if (m_NetworkManager.IsListening) m_ConnectionManager.RequestShutdown();
                 m_MultiplayerServicesFacade.EndTracking();
             }
             catch (Exception e)
@@ -127,7 +130,11 @@ namespace Unity.BossRoom.ApplicationLifecycle
                 Debug.LogError(e.Message);
             }
 
-            yield return null;
+            float deadline = Time.realtimeSinceStartup + 4f;
+            do
+            {
+                yield return null;
+            } while (m_MultiplayerServicesFacade.ClosingSession && Time.realtimeSinceStartup < deadline);
             Application.Quit();
         }
 
@@ -135,7 +142,7 @@ namespace Unity.BossRoom.ApplicationLifecycle
         {
             Application.wantsToQuit -= OnWantToQuit;
 
-            var canQuit = m_LocalSession != null && string.IsNullOrEmpty(m_LocalSession.SessionID);
+            var canQuit = !m_NetworkManager.IsListening && (m_LocalSession == null || string.IsNullOrEmpty(m_LocalSession.SessionID));
             if (!canQuit)
             {
                 StartCoroutine(LeaveBeforeQuit());

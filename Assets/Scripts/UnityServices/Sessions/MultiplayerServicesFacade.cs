@@ -64,6 +64,9 @@ namespace Unity.BossRoom.UnityServices.Sessions
             }
         }
 
+        ISession m_ClosingSession;
+        public bool ClosingSession => m_ClosingSession != null;
+
         public void SetRemoteSession(ISession session)
         {
             CurrentUnitySession = session;
@@ -93,16 +96,18 @@ namespace Unity.BossRoom.UnityServices.Sessions
                 m_IsTracking = false;
             }
 
-            if (CurrentUnitySession != null)
+            // Shutdown, scene exit and disposal may all run before the service completes.
+            if (CurrentUnitySession != null && m_ClosingSession != CurrentUnitySession)
             {
+                m_ClosingSession = CurrentUnitySession;
                 UnsubscribeFromJoinedSession();
                 if (m_LocalUser.IsHost)
                 {
-                    DeleteSessionAsync();
+                    DeleteSessionAsync(CurrentUnitySession);
                 }
                 else
                 {
-                    LeaveSessionAsync();
+                    LeaveSessionAsync(CurrentUnitySession);
                 }
             }
         }
@@ -371,11 +376,11 @@ namespace Unity.BossRoom.UnityServices.Sessions
         /// <summary>
         /// Attempt to leave a session
         /// </summary>
-        async void LeaveSessionAsync()
+        async void LeaveSessionAsync(ISession session)
         {
             try
             {
-                await CurrentUnitySession.LeaveAsync();
+                await session.LeaveAsync();
             }
             catch (Exception e)
             {
@@ -383,7 +388,8 @@ namespace Unity.BossRoom.UnityServices.Sessions
             }
             finally
             {
-                ResetSession();
+                if (session == CurrentUnitySession) ResetSession();
+                if (session == m_ClosingSession) m_ClosingSession = null;
             }
         }
 
@@ -406,13 +412,13 @@ namespace Unity.BossRoom.UnityServices.Sessions
             }
         }
 
-        async void DeleteSessionAsync()
+        async void DeleteSessionAsync(ISession session)
         {
             if (m_LocalUser.IsHost)
             {
                 try
                 {
-                    await CurrentUnitySession.AsHost().DeleteAsync();
+                    await session.AsHost().DeleteAsync();
                 }
                 catch (Exception e)
                 {
@@ -420,7 +426,8 @@ namespace Unity.BossRoom.UnityServices.Sessions
                 }
                 finally
                 {
-                    ResetSession();
+                    if (session == CurrentUnitySession) ResetSession();
+                    if (session == m_ClosingSession) m_ClosingSession = null;
                 }
             }
             else

@@ -53,6 +53,7 @@ namespace Unity.BossRoom.Gameplay.GameState
 
             m_SessionButton.interactable = false;
             m_SessionUIMediator.Hide();
+            gameObject.AddComponent<Kingdom.Title>().Bind(m_SessionUIMediator, m_SessionButton);
 
             if (string.IsNullOrEmpty(Application.cloudProjectId))
             {
