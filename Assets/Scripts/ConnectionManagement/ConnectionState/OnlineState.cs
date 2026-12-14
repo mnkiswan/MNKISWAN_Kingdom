@@ -5,6 +5,26 @@ namespace Unity.BossRoom.ConnectionManagement
     /// </summary>
     abstract class OnlineState : ConnectionState
     {
+        // HostingState sends JSON. Transport errors and unexpected shutdowns can be plain text.
+        protected static bool TryGetDisconnectStatus(string reason, out ConnectStatus status)
+        {
+            status = ConnectStatus.Undefined;
+            if (string.IsNullOrEmpty(reason) || reason[0] != '{')
+            {
+                return false;
+            }
+
+            try
+            {
+                status = UnityEngine.JsonUtility.FromJson<ConnectStatus>(reason);
+                return status != ConnectStatus.Undefined && System.Enum.IsDefined(typeof(ConnectStatus), status);
+            }
+            catch (System.ArgumentException)
+            {
+                return false;
+            }
+        }
+
         public override void OnUserRequestedShutdown()
         {
             // This behaviour will be the same for every online state

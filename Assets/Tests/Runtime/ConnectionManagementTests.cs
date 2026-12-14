@@ -21,7 +21,7 @@ namespace Unity.BossRoom.Tests.Runtime
 {
     public class ConnectionManagementTests : NetcodeIntegrationTest
     {
-        const string k_FailedToConnectToServerErrorMessage = "Failed to connect to server.";
+        static readonly System.Text.RegularExpressions.Regex k_FailedToConnectToServerErrorMessage = new System.Text.RegularExpressions.Regex(@"^Failed to connect to server\.");
 
         class ConnectionManagementTestsLifeTimeScope : LifetimeScope
         {
@@ -92,24 +92,6 @@ namespace Unity.BossRoom.Tests.Runtime
             scope.Build();
         }
 
-        void CreatePlayerPrefab()
-        {
-            // Create playerPrefab
-            m_PlayerPrefab = new GameObject("Player");
-            NetworkObject networkObject = m_PlayerPrefab.AddComponent<NetworkObject>();
-
-            // Make it a prefab
-            NetcodeIntegrationTestHelpers.MakeNetworkObjectTestPrefab(networkObject);
-
-            // Set the player prefab for the server and clients
-            m_ServerNetworkManager.NetworkConfig.PlayerPrefab = m_PlayerPrefab;
-
-            foreach (var client in m_ClientNetworkManagers)
-            {
-                client.NetworkConfig.PlayerPrefab = m_PlayerPrefab;
-            }
-        }
-
         protected override void OnServerAndClientsCreated()
         {
             var sceneLoaderWrapperGO = new GameObject("SceneLoader");
@@ -124,8 +106,6 @@ namespace Unity.BossRoom.Tests.Runtime
             }
 
             InitializeInstance("Server", m_ServerNetworkManager, out m_ServerConnectionManager, out m_ServerScope);
-
-            CreatePlayerPrefab();
 
             base.OnServerAndClientsCreated();
         }
@@ -150,7 +130,7 @@ namespace Unity.BossRoom.Tests.Runtime
                 m_ClientScopes[i].Dispose();
             }
 
-            foreach (var sceneGameObject in Object.FindObjectsByType<GameObject>(FindObjectsSortMode.None))
+            foreach (var sceneGameObject in Object.FindObjectsByType<GameObject>())
             {
                 Object.DestroyImmediate(sceneGameObject);
             }
@@ -468,9 +448,6 @@ namespace Unity.BossRoom.Tests.Runtime
             // Switching references for Client0 and Server temporarily
             (m_ServerNetworkManager, m_ClientNetworkManagers[0]) = (m_ClientNetworkManagers[0], m_ServerNetworkManager);
             (m_ServerConnectionManager, m_ClientConnectionManagers[0]) = (m_ClientConnectionManagers[0], m_ServerConnectionManager);
-
-            // recreate player prefab here since the GameObject has been destroyed
-            CreatePlayerPrefab();
 
             StartHost();
             AssertHostIsListening();

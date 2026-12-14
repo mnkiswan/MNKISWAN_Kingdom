@@ -50,13 +50,12 @@ namespace Unity.BossRoom.ConnectionManagement
             var disconnectReason = m_ConnectionManager.NetworkManager.DisconnectReason;
             if (m_NbAttempts < m_ConnectionManager.NbReconnectAttempts)
             {
-                if (string.IsNullOrEmpty(disconnectReason))
+                if (!TryGetDisconnectStatus(disconnectReason, out var connectStatus))
                 {
                     m_ReconnectCoroutine = m_ConnectionManager.StartCoroutine(ReconnectCoroutine());
                 }
                 else
                 {
-                    var connectStatus = JsonUtility.FromJson<ConnectStatus>(disconnectReason);
                     m_ConnectStatusPublisher.Publish(connectStatus);
                     switch (connectStatus)
                     {
@@ -74,13 +73,12 @@ namespace Unity.BossRoom.ConnectionManagement
             }
             else
             {
-                if (string.IsNullOrEmpty(disconnectReason))
+                if (!TryGetDisconnectStatus(disconnectReason, out var connectStatus))
                 {
                     m_ConnectStatusPublisher.Publish(ConnectStatus.GenericDisconnect);
                 }
                 else
                 {
-                    var connectStatus = JsonUtility.FromJson<ConnectStatus>(disconnectReason);
                     m_ConnectStatusPublisher.Publish(connectStatus);
                 }
 

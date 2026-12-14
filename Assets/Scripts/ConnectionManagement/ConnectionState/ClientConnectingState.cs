@@ -42,13 +42,12 @@ namespace Unity.BossRoom.ConnectionManagement
         void StartingClientFailed()
         {
             var disconnectReason = m_ConnectionManager.NetworkManager.DisconnectReason;
-            if (string.IsNullOrEmpty(disconnectReason))
+            if (!TryGetDisconnectStatus(disconnectReason, out var connectStatus))
             {
                 m_ConnectStatusPublisher.Publish(ConnectStatus.StartClientFailed);
             }
             else
             {
-                var connectStatus = JsonUtility.FromJson<ConnectStatus>(disconnectReason);
                 m_ConnectStatusPublisher.Publish(connectStatus);
             }
 

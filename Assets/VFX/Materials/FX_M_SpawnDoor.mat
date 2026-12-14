@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d0353a89b1f911e48b9e16bdc9f2e058, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  version: 10
+  version: 11
 --- !u!21 &2100000
 Material:
   serializedVersion: 8
@@ -28,7 +28,7 @@ Material:
   - _SURFACE_TYPE_TRANSPARENT
   m_InvalidKeywords:
   - _EMISSION
-  m_LightmapFlags: 2
+  m_LightmapFlags: 10
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 0
   m_CustomRenderQueue: 3000
@@ -177,6 +177,7 @@ Material:
     - _DistortionStrength: 500
     - _DistortionStrengthScaled: 50
     - _DstBlend: 1
+    - _DstBlendAlpha: 1
     - _EmissionEnabled: 1
     - _EnableExternalAlpha: 0
     - _FlipbookBlending: 0
@@ -198,6 +199,7 @@ Material:
     - _QueueOffset: 0
     - _RimPower: 0.2
     - _Scale: 1
+    - _ScreenSpaceReflectionsContributeTransparent: 1
     - _Shininess: 0.7
     - _SmoothnessTextureChannel: 0
     - _SoftParticlesEnabled: 1
@@ -205,6 +207,7 @@ Material:
     - _SoftParticlesNearFadeDistance: 0
     - _SpecularHighlights: 1
     - _SrcBlend: 5
+    - _SrcBlendAlpha: 1
     - _Stencil: 0
     - _StencilComp: 8
     - _StencilOp: 0
@@ -217,6 +220,7 @@ Material:
     - _UseAlpha: 1
     - _UseSoftParticles: 0
     - _UseUIAlphaClip: 0
+    - _WritesColor: 1
     - _ZTest: 4
     - _ZWrite: 0
     - _ZWriteControl: 0

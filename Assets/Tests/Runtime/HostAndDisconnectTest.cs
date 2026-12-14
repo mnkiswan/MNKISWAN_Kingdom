@@ -157,7 +157,7 @@ namespace Unity.BossRoom.Tests.Runtime
         [UnityTearDown]
         public IEnumerator DestroySceneGameObjects()
         {
-            foreach (var sceneGameObject in Object.FindObjectsByType<GameObject>(FindObjectsSortMode.None))
+            foreach (var sceneGameObject in Object.FindObjectsByType<GameObject>())
             {
                 Object.DestroyImmediate(sceneGameObject);
             }

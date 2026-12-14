@@ -49,8 +49,8 @@ namespace Unity.BossRoom.Utils
         int m_RandomConnectionsSwapChangeIntervalMilliseconds;
 
         Dictionary<string, INetworkSimulatorPreset> m_SimulatorPresets = new Dictionary<string, INetworkSimulatorPreset>();
-#endif
         bool m_Shown;
+#endif
 
         const string k_None = "None";
         const string k_ConnectionCyclesScenarioName = "Connections Cycle";
@@ -73,7 +73,9 @@ namespace Unity.BossRoom.Utils
             m_CanvasGroup.alpha = 0f;
             m_CanvasGroup.interactable = false;
             m_CanvasGroup.blocksRaycasts = false;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             m_Shown = false;
+#endif
         }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD

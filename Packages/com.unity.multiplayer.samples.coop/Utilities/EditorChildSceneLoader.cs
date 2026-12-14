@@ -89,7 +89,7 @@ public class ChildSceneLoader
     {
         if (mode != OpenSceneMode.Single || BuildPipeline.isBuildingPlayer) return; // try to load child scenes only for root scenes or if not building
 
-        var scenesToLoadObjects = Object.FindObjectsByType<EditorChildSceneLoader>(FindObjectsSortMode.None);
+        var scenesToLoadObjects = Object.FindObjectsByType<EditorChildSceneLoader>();
         if (scenesToLoadObjects.Length > 1)
         {
             throw new Exception("Should only have one root scene at once loaded");

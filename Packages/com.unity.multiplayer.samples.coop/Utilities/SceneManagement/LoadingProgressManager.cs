@@ -105,7 +105,7 @@ namespace Unity.Multiplayer.Samples.Utilities
             if (!IsHost)
             {
                 ProgressTrackers.Clear();
-                foreach (var tracker in FindObjectsByType<NetworkedLoadingProgressTracker>(FindObjectsSortMode.None))
+                foreach (var tracker in FindObjectsByType<NetworkedLoadingProgressTracker>())
                 {
                     // If a tracker is despawned but not destroyed yet, don't add it
                     if (tracker.IsSpawned)
