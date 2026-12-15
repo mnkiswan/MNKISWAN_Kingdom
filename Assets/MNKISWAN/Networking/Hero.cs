@@ -13,7 +13,7 @@ namespace Kingdom
         public readonly NetworkVariable<int> Health = new(100);
         public readonly NetworkVariable<int> Action = new();
         public readonly NetworkVariable<int> Phase = new(); // 0 ready, 1 defend, 2 reclaim, 3 won, 4 lost
-        public readonly NetworkVariable<int> Village = new(100);
+        public readonly NetworkVariable<int> Sector = new();
         public readonly NetworkVariable<int> Defeated = new();
         public readonly NetworkVariable<float> Progress = new();
         public readonly NetworkVariable<int> Command = new();
@@ -31,7 +31,7 @@ namespace Kingdom
         {
             if (Flying) Swan = this;
             else King = this;
-            if (IsServer) Position.Value = Flying ? new Vector3(2, 2.4f, -5) : new Vector3(-2, 0, -5);
+            if (IsServer) Position.Value = Flying ? (King ? King.Position.Value : Defense.Start) + new Vector3(2, 2.4f, 0) : Defense.Start;
             Debug.Log($"KINGDOM spawn id={OwnerClientId} local={IsOwner} swan={Flying}");
         }
 
@@ -68,15 +68,17 @@ namespace Kingdom
     public struct Fighter : INetworkSerializable, System.IEquatable<Fighter>
     {
         public Vector3 Point;
-        public int HP;
+        public int HP, Type, Sequence;
+        public Vector3 Aim;
+        public float Impact;
         public float Mark, Next;
         public void NetworkSerialize<T>(BufferSerializer<T> s) where T : IReaderWriter
         {
-            s.SerializeValue(ref Point);
+            s.SerializeValue(ref Point); s.SerializeValue(ref Type); s.SerializeValue(ref Sequence); s.SerializeValue(ref Aim); s.SerializeValue(ref Impact);
             s.SerializeValue(ref HP);
             s.SerializeValue(ref Mark);
             s.SerializeValue(ref Next);
         }
-        public bool Equals(Fighter f) => Point.Equals(f.Point) && HP == f.HP && Mark == f.Mark && Next == f.Next;
+        public bool Equals(Fighter f) => Point.Equals(f.Point) && Type == f.Type && Sequence == f.Sequence && Aim.Equals(f.Aim) && Impact == f.Impact && HP == f.HP && Mark == f.Mark && Next == f.Next;
     }
 }

@@ -72,7 +72,7 @@ namespace Kingdom
             Shape(t, Cylinder, gold, 0, 4.4f + tiers * 1.95f, 0, .12f, 2, .12f);
         }
 
-        public static Camera Build()
+        public static Camera Build(bool dungeon = false)
         {
             var root = Node("Monkey Kingdom • riverside court", null, Vector3.zero);
             var sun = Node("Afternoon", root, Vector3.zero).gameObject.AddComponent<Light>();
@@ -87,6 +87,7 @@ namespace Kingdom
             camera.tag = "MainCamera"; camera.clearFlags = CameraClearFlags.SolidColor; camera.backgroundColor = Tint(0xffe2a7);
             camera.nearClipPlane = .08f; camera.farClipPlane = 130; camera.fieldOfView = 55; camera.cullingMask = ~0;
             camera.gameObject.AddComponent<AudioListener>();
+            if (dungeon) return camera;
             var old = Random.state; Random.InitState(1812);
             Shape(root, Cylinder, 0x3cbfc2, 0, -1.3f, 0, 110, 1, 110);
             Shape(root, Cube, 0x829f49, 0, -1.08f, 1, 26, 2, 29);

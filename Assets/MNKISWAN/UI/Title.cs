@@ -143,7 +143,7 @@ namespace Kingdom
                 if (Button(x, 342, 352, "Play Together", true)) page = 1;
                 if (Button(x, 405, 352, "Settings")) page = 2;
                 if (Button(x, 468, 352, "Exit")) Application.Quit();
-                Text(x, 573, 350, "2 PLAYERS     /     COOPERATIVE ADVENTURE", 15, Mint);
+                Text(x, 573, 350, "2 PLAYERS     /     BATTLE WORLD", 15, Mint);
             }
             else if (page == 2)
             {

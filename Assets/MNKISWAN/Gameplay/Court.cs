@@ -24,7 +24,7 @@ namespace Kingdom
         }
 
         readonly Defense simulation = new();
-        readonly List<Figure> units = new();
+        readonly List<ArmyView> units = new();
         Hero local;
         Figure mnki, swan;
         Camera eye;
@@ -39,20 +39,20 @@ namespace Kingdom
         {
             foreach (var c in FindObjectsByType<Camera>()) c.enabled = false;
             foreach (var a in FindObjectsByType<AudioListener>()) a.enabled = false;
-            eye = Grove.Build();
+            eye = Grove.Build(true); Dungeon();
             eye.transform.position = new Vector3(0, 5, -14);
             eye.transform.LookAt(Vector3.up);
             music = gameObject.AddComponent<AudioSource>(); music.volume = .34f;
-            mnki = new Figure("MNKI", new Vector3(-2, 0, -5), 0);
-            swan = new Figure("SWAN", new Vector3(2, 2.4f, -5), 1);
+            mnki = new Figure("MNKI", Defense.Start, 0);
+            swan = new Figure("SWAN", Defense.Start + new Vector3(2, 2.4f, 0), 1);
             circle = Grove.Node("Ability", transform, Vector3.zero);
             Grove.Ring(circle, 1, Mint, .045f); circle.gameObject.SetActive(false);
             for (int i = 0; i < 5; i++)
             {
-                var villager = new Figure("Villager", new Vector3((i - 2) * 1.06f, 0, -8.5f), 4);
+                var villager = new Figure("Villager", Defense.Start + new Vector3((i - 2) * 1.06f, 0, -4), 4);
                 villager.Root.Rotate(0, (2 - i) * 13, 0);
             }
-            demo = Title.Flag("-kingDemo"); if (demo) StartCoroutine(Record());
+            demo = Title.Flag("-kingDemo") || Title.Flag("-kingWatch"); if (Title.Flag("-kingDemo")) StartCoroutine(Record());
             Debug.Log("KINGDOM court rendered locally");
             if (demo && Title.Flag("-kingOnline") && Title.Flag("-kingHost"))
                 InvokeRepeating(nameof(ShareTestCode), .5f, 1);
@@ -81,8 +81,9 @@ namespace Kingdom
             {
                 phase = King.Phase.Value;
                 Debug.Log($"KINGDOM phase={phase} role={local.name} objectives={King.Defeated.Value}");
+                if (phase >= 3) { finale = Defense.Flat(King.Position.Value); circle.gameObject.SetActive(false); }
                 if (phase == 3) ShowPetals();
-                if (phase == 1 || phase >= 3)
+                if (phase == 1 && !music.isPlaying || phase >= 3)
                 {
                     music.Stop(); music.loop = phase == 1;
                     music.clip = phase == 1 ? KingdomArt.Art.battle : phase == 3 ? KingdomArt.Art.win : null;
@@ -107,7 +108,7 @@ namespace Kingdom
             if (demo && clock > lastLog + 4)
             {
                 lastLog = clock;
-                Debug.Log($"KINGDOM {phase} t={King.TimeInBattle.Value:F1} ground={King.Position.Value} air={Swan.Position.Value} enemies down={King.Defeated.Value} village={King.Village.Value} rally={King.Command.Value} actions={King.Action.Value}/{Swan.Action.Value}");
+                Debug.Log($"KINGDOM {phase} t={King.TimeInBattle.Value:F1} ground={King.Position.Value} air={Swan.Position.Value} enemies down={King.Defeated.Value} sector={King.Sector.Value} hp={King.Health.Value}/{Swan.Health.Value} rally={King.Command.Value} actions={King.Action.Value}/{Swan.Action.Value}");
             }
         }
         static int Axis(KeyCode pos, KeyCode neg) => (Input.GetKey(pos) ? 1 : 0) - (Input.GetKey(neg) ? 1 : 0);
@@ -133,7 +134,7 @@ namespace Kingdom
             if (!h) return;
             if (phase >= 3)
             {
-                Follow(f, new Vector3(h.Flying ? 1.24f : -1.24f, h.Flying ? .65f : 0, 0), false);
+                Follow(f, finale + new Vector3(h.Flying ? 1.24f : -1.24f, h.Flying ? .65f : 0, 0), false);
                 f.Root.rotation = Quaternion.Euler(0, 180, 0);
                 return;
             }
@@ -141,6 +142,7 @@ namespace Kingdom
             if (h.Action.Value == f.action) return;
             f.action = h.Action.Value; f.pulse = 1;
             int kind = f.action % 10;
+            ArmyView.Fx(h.Flying ? (kind == 1 ? 1 : 11) : kind == 1 ? 0 : 12, Defense.Flat(h.Position.Value) + Vector3.up * .25f, .86f, 1.3f);
             music.PlayOneShot(h.Flying ? KingdomArt.Art.heal : kind == 1 ? KingdomArt.Art.strike : KingdomArt.Art.dash, .75f);
             if (h.Flying && kind == 2 || !h.Flying && kind == 1)
             {
@@ -161,7 +163,7 @@ namespace Kingdom
             main.startColor = new ParticleSystem.MinMaxGradient(Grove.Tint(Gold), Grove.Tint(0xff7147));
             var emission = burst.emission; emission.rateOverTime = 58;
             var shape = burst.shape; shape.shapeType = ParticleSystemShapeType.Box; shape.scale = new Vector3(11, 1, 6);
-            shape.position = new Vector3(0, 5, 0);
+            shape.position = finale + new Vector3(0, 5, 0);
             var renderer = burst.GetComponent<ParticleSystemRenderer>();
             renderer.sharedMaterial = KingdomArt.Art.paint;
             burst.Play();
@@ -175,26 +177,19 @@ namespace Kingdom
             for (int i = 0; i < King.Units.Count; i++)
             {
                 var u = King.Units[i];
-                if (units.Count == i) units.Add(new Figure(i < 2 ? "Spirit" : "Raider", u.Point, i < 2 ? 2 : 3));
-                var f = units[i];
-                f.Root.gameObject.SetActive(u.HP > 0 && phase < 3);
-                if (u.HP <= 0) continue;
-                Follow(f, u.Point);
-                if (f.Mark) { f.Mark.gameObject.SetActive(u.Mark > 0); f.Mark.Rotate(0, 90 * Time.deltaTime, 0); }
+                if (units.Count == i) units.Add(new ArmyView(u));
+                units[i].Render(u, King.TimeInBattle.Value, eye, music);
+                if (phase >= 3 && units[i].Root)
+                {
+                    if (i >= 4) units[i].Root.gameObject.SetActive(false);
+                    else
+                    {
+                        units[i].Root.position = finale + new Vector3((i - 1.5f) * 2.7f, 0, 2.6f);
+                        units[i].Root.rotation = Quaternion.Euler(0, 180, 0);
+                    }
+                }
             }
-            bool air = local.Flying;
-            if (phase >= 3)
-            {
-                eye.transform.position = new Vector3(0, 2.3f, -7.45f);
-                eye.transform.LookAt(new Vector3(0, 1.4f, 0));
-            }
-            else
-            {
-                aim = Vector3.Lerp(aim, local.Position.Value, 1 - Mathf.Exp(-9 * Time.deltaTime));
-                var dir = Quaternion.Euler(0, yaw, 0) * Vector3.forward;
-                eye.transform.position = aim - dir * (air ? 10 : 9.4f) + Vector3.up * (air ? 8 : 5.5f);
-                eye.transform.LookAt(aim + dir * 2.6f + Vector3.up * (air ? -.6f : 1.95f));
-            }
+            Frame();
             if (!logged && Swan && paired > 1)
             {
                 logged = true;
@@ -218,7 +213,7 @@ namespace Kingdom
             if (phase >= 3)
             {
                 Box(mid - 332, 30, 664, 106);
-                Text(mid - 320, 38, 640, phase == 3 ? "Kingdom reclaimed" : "Village overrun", 34, Gold, true, true);
+                Text(mid - 320, 38, 640, phase == 3 ? "Kingdom reclaimed" : "Party defeated", 34, Gold, true, true);
                 Text(mid - 320, 95, 640, phase == 3 ? "For the Kingdom We Lost. For the People We Love." : "Regroup and try again together.", 18, Ivory, false, true);
                 if (Button(mid - 148, 602, 296, "Return to menu", true)) Leave();
                 return;
@@ -232,7 +227,7 @@ namespace Kingdom
                 Box(mid - 395, 530, 790, 169);
                 Text(mid - 375, 540, 370, "MNKI    /    " + (King.Ready.Value ? "READY" : "GROUND"), 20, Gold, true);
                 Text(mid + 10, 540, 370, "SWAN    /    " + (Swan && Swan.Ready.Value ? "READY" : "AIR"), 20, Mint, true);
-                Text(mid - 375, 579, 370, "Fight up close and command spirits.", 17);
+                Text(mid - 375, 579, 370, "Fight up close and lead your squad.", 17);
                 Text(mid + 10, 579, 370, "Mark threats and heal the defenders.", 17);
                 if (!local.Ready.Value)
                 {
@@ -252,20 +247,34 @@ namespace Kingdom
             Box(Width - 231, 68, 1.94f * partner.Health.Value, 8, Mint);
             Text(Width - 231, 80, 195, "PARTNER     /     " + Mathf.RoundToInt(Defense.Range(partner.Position.Value, local.Position.Value)) + " m", 13);
             Box(mid - 218, 20, 436, 84);
-            Text(mid - 205, 28, 410, phase == 2 ? "Hold the lotus together" : "Defend the village", 22, Gold, true, true);
-            Text(mid - 205, 66, 410, phase == 2 ? $"Both inside the circle   •   {King.Progress.Value:P0}" : $"Village   {King.Village.Value}%     /     Raiders   {King.Defeated.Value} of 8", 17, Ivory, false, true);
-            for (int i = 2; i < Mathf.Min(units.Count, King.Units.Count); i++)
+            var position = local.Position.Value;
+            int nearest = Defense.Nearest(position, 300);
+            var waypoint = nearest < 0 ? Defense.Shrine : King.Units[nearest].Point;
+            var bearing = Defense.Toward(position, waypoint);
+            float angle = Mathf.DeltaAngle(yaw, Mathf.Atan2(bearing.x, bearing.z) * Mathf.Rad2Deg);
+            string turn = Mathf.Abs(angle) < 35 ? "Ahead" : Mathf.Abs(angle) > 140 ? "Behind" : angle > 0 ? "Right" : "Left";
+            Text(mid - 205, 28, 410, $"{King.Sector.Value + 1}  /  4    {Defense.Names[King.Sector.Value]}", 22, Gold, true, true);
+            string status = phase == 2 ? $"Hold together   {King.Progress.Value:P0}" : $"{King.Units.Count - 4 - King.Defeated.Value} remaining";
+            Text(mid - 205, 66, 410, $"{status}     /     {turn}  {Defense.Range(position, waypoint):F0} m", 17, Ivory, false, true);
+            for (int i = 0; i < Mathf.Min(units.Count, King.Units.Count); i++)
             {
-                if (!units[i].Root.gameObject.activeSelf || King.Units[i].HP <= 0) continue;
-                var p = eye.WorldToViewportPoint(units[i].Root.position + Vector3.up * 2.13f);
-                if (p.z <= 0) continue;
+                var u = King.Units[i];
+                if (u.HP <= 0 || !units[i].Root) continue;
+                float health = (float)u.HP / Defense.MaxHP(u.Type);
+                if (u.Type == 6)
+                {
+                    Box(mid - 175, 110, 350, 27); Box(mid - 170, 132, 340 * health, 4, 0xff623e);
+                    Text(mid - 170, 109, 340, u.Impact > 0 ? "DODGE THE SLAM" : $"IMP BOSS    {u.HP}", 15, Gold, true, true);
+                }
+                var p = eye.WorldToViewportPoint(units[i].Root.position + Vector3.up * units[i].Height);
+                if (p.z <= 0 || p.z > 30) continue;
                 float x = p.x * Width - 25, y = (1 - p.y) * 720;
-                if (y < 110 || y > 613) continue;
-                Box(x, y, 50, 6); Box(x, y, 50 * King.Units[i].HP / 60f, 6, King.Units[i].Mark > 0 ? Gold : 0xe45343);
+                if (y < 140 || y > 613) continue;
+                Box(x, y, 50, 6); Box(x, y, 50 * health, 6, i < 4 ? Mint : u.Mark > 0 ? Gold : 0xe45343);
             }
             Box(mid - 410, 619, 820, 83);
             string cd = local.Cooldown.Value > .1f ? $"  {local.Cooldown.Value:F1}s" : "";
-            Text(mid - 400, 625, 800, air ? "F   Mark nearest     /     Q   Healing pulse" + cd + "     /     Space • Ctrl   Fly" : "F   Strike     /     Shift   Dodge" + cd + "     /     E   Spirits: " + (King.Command.Value == 0 ? "Guard" : "Follow"), 19, Gold, false, true);
+            Text(mid - 400, 625, 800, air ? "F   Mark nearest     /     Q   Healing pulse" + cd + "     /     Space • Ctrl   Fly" : "F   Strike     /     Shift   Dodge" + cd + "     /     E   Escort  " + (King.Command.Value == 0 ? "MNKI" : "SWAN"), 19, Gold, false, true);
             Text(mid - 400, 660, 800, "WASD   Move      •      Right drag   Orbit      •      Marked enemies lose their shield      •      Esc   Menu", 15, Ivory, false, true);
         }
     }
